@@ -24,8 +24,12 @@ import type {
   TLUser,
 } from "tldraw"
 import { useEffect, useState } from "react"
-import { DocHandle, DocHandleChangePayload } from "@automerge/automerge-repo"
-import { useLocalAwareness, useRemoteAwareness } from "@automerge/react"
+import type {
+  DocHandle,
+  DocHandleChangePayload,
+  PresenceHandle,
+} from "@automerge/automerge-repo"
+import { usePresence } from "@automerge/react"
 
 import { applyAutomergePatchesToTLStore } from "./AutomergeToTLStore.js"
 import {
@@ -121,47 +125,43 @@ export function useAutomergeStore({
       applyAutomergePatchesToTLStore(patches, store)
     }
 
-    /* Defer rendering until the document is ready */
-    // TODO: need to think through the various status possibilities here and how they map
-    handle.whenReady().then(() => {
-      const doc = handle.doc()
-      if (!doc) throw new Error("Document not found")
-      if (!doc.store) throw new Error("Document store not initialized")
+    /* Handles from find/create are always ready */
+    const doc = handle.doc()
+    if (!doc) throw new Error("Document not found")
+    if (!doc.store) throw new Error("Document store not initialized")
 
-      // Subscribe only now: initial-sync change events would otherwise put
-      // raw (possibly schema-behind) doc records into the store before
-      // loadSnapshot has run tldraw's migrations over the full document.
-      // Subscribing and snapshotting happen in the same synchronous block,
-      // so no change can slip between them.
-      handle.on("change", syncAutomergeDocChangesToStore)
-      unsubs.push(() => handle.off("change", syncAutomergeDocChangesToStore))
+    // Subscribe right before loadSnapshot so no raw (possibly schema-behind)
+    // doc record reaches the store ahead of tldraw's migrations over the
+    // full document. Subscribing and snapshotting happen in the same
+    // synchronous block, so no change can slip between them.
+    handle.on("change", syncAutomergeDocChangesToStore)
+    unsubs.push(() => handle.off("change", syncAutomergeDocChangesToStore))
 
-      const snapshot = cloneSnapshot(doc)
+    const snapshot = cloneSnapshot(doc)
 
-      store.mergeRemoteChanges(() => {
-        loadSnapshot(store, snapshot)
-      })
+    store.mergeRemoteChanges(() => {
+      loadSnapshot(store, snapshot)
+    })
 
-      // loadSnapshot ran tldraw's schema migrations in memory. If the doc's
-      // serialized schema is behind, persist the migrated snapshot so the
-      // incremental patch paths exchange current-schema records from now on.
-      const migrated = store.getStoreSnapshot()
-      if (canonicalJson(doc.schema) !== canonicalJson(migrated.schema)) {
-        preventPatchApplications = true
-        try {
-          handle.change((d: TLStoreSnapshot) => {
-            writeSnapshotToAutomerge(d, migrated)
-          })
-        } finally {
-          preventPatchApplications = false
-        }
+    // loadSnapshot ran tldraw's schema migrations in memory. If the doc's
+    // serialized schema is behind, persist the migrated snapshot so the
+    // incremental patch paths exchange current-schema records from now on.
+    const migrated = store.getStoreSnapshot()
+    if (canonicalJson(doc.schema) !== canonicalJson(migrated.schema)) {
+      preventPatchApplications = true
+      try {
+        handle.change((d: TLStoreSnapshot) => {
+          writeSnapshotToAutomerge(d, migrated)
+        })
+      } finally {
+        preventPatchApplications = false
       }
+    }
 
-      setStoreWithStatus({
-        store,
-        status: "synced-remote",
-        connectionStatus: "online",
-      })
+    setStoreWithStatus({
+      store,
+      status: "synced-remote",
+      connectionStatus: "online",
     })
 
     return () => {
@@ -178,7 +178,8 @@ export function useAutomergePresence({
   store,
   userMetadata,
 }: {
-  handle: DocHandle<TLStoreSnapshot>
+  /** Its Repo's backend must provide ephemeral messaging (e.g. Subduction). */
+  handle: PresenceHandle
   store: TLStoreWithStatus
   userMetadata: PresenceMetadata
 }): void {
@@ -186,22 +187,18 @@ export function useAutomergePresence({
 
   const { userId, name, color } = userMetadata
 
-  const [, updateLocalState] = useLocalAwareness({
+  const { peerStates, update } = usePresence<{ presence: unknown }>({
     handle,
-    userId,
-    initialState: {},
-  }) as [unknown, (state: unknown) => void]
-
-  const [peerStates] = useRemoteAwareness({
-    handle,
-    localUserId: userId,
+    initialState: { presence: null },
   })
 
   /* ----------- Presence stuff ----------- */
   useEffect(() => {
     if (!innerStore) return
 
-    const remotePresence = Object.values(peerStates).filter(isTLRecord)
+    const remotePresence = Object.values(peerStates.value)
+      .map((peer) => peer.value.presence)
+      .filter(isTLRecord)
     const toPut: TLRecord[] = remotePresence.filter(
       (record: TLRecord) => Object.keys(record).length !== 0
     )
@@ -247,10 +244,10 @@ export function useAutomergePresence({
     return react("when presence changes", () => {
       const presence = presenceDerivation.get()
       requestAnimationFrame(() => {
-        updateLocalState(presence)
+        update("presence", presence)
       })
     })
-  }, [innerStore, userId, name, color, updateLocalState])
+  }, [innerStore, userId, name, color, update])
   /* ----------- End presence stuff ----------- */
 
 }

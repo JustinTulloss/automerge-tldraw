@@ -10,9 +10,9 @@ import { canonicalJson } from "../src/utils.js"
 const PAGE_ID = "page:page" as TLRecord["id"]
 const STALE_ID = "shape:stale" as TLRecord["id"]
 
-function seededHandle() {
-  const repo = new Repo({})
-  const handle = repo.create<TLStoreSnapshot>()
+async function seededHandle() {
+  const repo = new Repo()
+  const handle = await repo.create<TLStoreSnapshot>()
   handle.change((doc) => {
     Object.assign(doc, getDefaultStoreSnapshot())
   })
@@ -20,8 +20,8 @@ function seededHandle() {
 }
 
 describe("writeSnapshotToAutomerge", () => {
-  it("replaces records, deletes stale ones, and updates the schema", () => {
-    const handle = seededHandle()
+  it("replaces records, deletes stale ones, and updates the schema", async () => {
+    const handle = await seededHandle()
     // A record the migrated snapshot no longer contains.
     handle.change((doc) => {
       doc.store[STALE_ID] = {
@@ -46,8 +46,8 @@ describe("writeSnapshotToAutomerge", () => {
     )
   })
 
-  it("produces a doc that loadSnapshot accepts", () => {
-    const handle = seededHandle()
+  it("produces a doc that loadSnapshot accepts", async () => {
+    const handle = await seededHandle()
     const migrated = getDefaultStoreSnapshot()
     handle.change((doc) => writeSnapshotToAutomerge(doc, migrated))
 

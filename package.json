@@ -1,6 +1,6 @@
 {
   "name": "automerge-tldraw",
-  "version": "1.0.0-alpha.6",
+  "version": "1.0.0-alpha.7",
   "description": "a react hook for binding a tldraw editor instance to a dedicated automerge document",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -13,13 +13,14 @@
     "test": "vitest run"
   },
   "peerDependencies": {
-    "@automerge/automerge-repo": "^2.4.0 || ^2.6.0-alpha.3",
-    "@automerge/react": "^2.4.0 || ^2.6.0-alpha.3",
+    "@automerge/automerge-repo": "^3.0.0-beta.0",
+    "@automerge/react": "^3.0.0-beta.0",
     "tldraw": "^5.3.2"
   },
   "devDependencies": {
-    "@automerge/automerge-repo": "2.6.0-alpha.3",
-    "@automerge/react": "2.6.0-alpha.3",
+    "@automerge/automerge": "3.5.0",
+    "@automerge/automerge-repo": "3.0.0-beta.0",
+    "@automerge/react": "3.0.0-beta.0",
     "@types/node": "^20.11.17",
     "@types/react": "^18.2.48",
     "prosemirror-model": "^1.25.4",

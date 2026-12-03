@@ -34,9 +34,9 @@ function richTextFromProseMirror(text: string) {
 }
 
 /** A real Automerge doc, seeded the way `init` seeds one. */
-function automergeDoc() {
-  const repo = new Repo({})
-  const handle = repo.create<TLStoreSnapshot>()
+async function automergeDoc() {
+  const repo = new Repo()
+  const handle = await repo.create<TLStoreSnapshot>()
   handle.change((doc) => {
     Object.assign(doc, getDefaultStoreSnapshot())
   })
@@ -80,7 +80,7 @@ const added = (record: TLRecord): RecordsDiff<TLRecord> => ({
 })
 
 describe("Automerge representability", () => {
-  it("writes a record whose rich text came from ProseMirror", () => {
+  it("writes a record whose rich text came from ProseMirror", async () => {
     const richText = richTextFromProseMirror("HELLO") as {
       attrs: Record<string, unknown>
     }
@@ -88,7 +88,7 @@ describe("Automerge representability", () => {
     expect(Object.getPrototypeOf(richText.attrs)).toBeNull()
 
     const record = textShape(richText)
-    const doc = automergeDoc()
+    const doc = await automergeDoc()
     expect(() => doc.apply(added(record))).not.toThrow()
 
     const stored = doc.read().store[SHAPE_ID] as TLRecord & {
@@ -97,9 +97,9 @@ describe("Automerge representability", () => {
     expect(JSON.stringify(stored.props.richText)).toContain("HELLO")
   })
 
-  it("keeps persisting later edits to a record that has rich text", () => {
+  it("keeps persisting later edits to a record that has rich text", async () => {
     const created = textShape(richTextFromProseMirror(""))
-    const doc = automergeDoc()
+    const doc = await automergeDoc()
     doc.apply(added(created))
 
     // Label and reposition in one rewrite: a rejected `richText` takes x/y too.
@@ -129,13 +129,13 @@ describe("Automerge representability", () => {
     expect(JSON.stringify(stored.props.richText)).toContain("12'-6")
   })
 
-  it("drops undefined values, which Automerge also rejects", () => {
+  it("drops undefined values, which Automerge also rejects", async () => {
     const record = textShape(richTextFromProseMirror("HELLO")) as TLRecord & {
       meta: Record<string, unknown>
     }
     record.meta = { note: undefined }
 
-    const doc = automergeDoc()
+    const doc = await automergeDoc()
     expect(() => doc.apply(added(record))).not.toThrow()
 
     const stored = doc.read().store[SHAPE_ID] as TLRecord & {
@@ -144,8 +144,8 @@ describe("Automerge representability", () => {
     expect("note" in stored.meta).toBe(false)
   })
 
-  it("round-trips through cloneSnapshot back into a TLDraw store", () => {
-    const doc = automergeDoc()
+  it("round-trips through cloneSnapshot back into a TLDraw store", async () => {
+    const doc = await automergeDoc()
     doc.apply(added(textShape(richTextFromProseMirror("HELLO"))))
 
     const reopened = createTLStore({})
